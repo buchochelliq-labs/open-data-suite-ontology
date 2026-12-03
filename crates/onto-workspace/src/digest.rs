@@ -439,12 +439,18 @@ fn render_index(workspace: &Workspace, store: &Store, options: &DigestOptions) -
 
     let scope = if options.fixed_issues { Scope::All } else { Scope::Current(now) };
     let issues = issues::known_issues(workspace, store, None, &scope)?;
+    let issue_ids: BTreeSet<&str> = issues.iter().map(|i| i.id.as_str()).collect();
     let mut views = Vec::new();
+    // Known issues in scope have their own index lines, but a question that
+    // names one still gets it in full.
+    let mut issue_views = Vec::new();
     for subject in store.subjects()? {
         let mut records = store.records_about(&subject)?;
         records.extend(proposals::pending_records(store, &subject)?);
         let view = resolver.resolve_entity(&subject, &records, &schema);
-        if let Some(section) = Section::of(&view).filter(|_| renderer.worth_listing(&view)) {
+        if issue_ids.contains(subject.as_str()) {
+            issue_views.push(view);
+        } else if let Some(section) = Section::of(&view).filter(|_| renderer.worth_listing(&view)) {
             views.push((section, view));
         }
     }
@@ -462,7 +468,7 @@ fn render_index(workspace: &Workspace, store: &Store, options: &DigestOptions) -
     }
 
     if let Some(question) = &options.expand_for {
-        let views: Vec<&EntityView> = views.iter().map(|(_, v)| v).collect();
+        let views: Vec<&EntityView> = issue_views.iter().chain(views.iter().map(|(_, v)| v)).collect();
         let question = question.to_lowercase();
         let named: Vec<&EntityView> = views.into_iter().filter(|v| names_of(v).iter().any(|n| names(&question, n))).collect();
         if !named.is_empty() {

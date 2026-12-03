@@ -147,4 +147,9 @@ fn the_index_expands_what_the_question_names() {
     assert!(details.contains("`model.acme.fct_mrr`") && details.contains("\n  - "), "the named model in full, with its facts: {details}");
     assert!(!details.contains("`model.acme.mrr_legacy`"), "fct_mrr does not name mrr_legacy: {details}");
     assert_eq!(index("saas", Some("Nothing relevant here.")), plain);
+
+    // A known issue named by its ticket comes in full too, not only its index line.
+    let text = index("saas", Some("Explain DATA-412 and its workaround."));
+    let details = &text[plain.len()..];
+    assert!(details.contains("`issue:DATA-412`") && details.contains("\n  - "), "{details}");
 }
