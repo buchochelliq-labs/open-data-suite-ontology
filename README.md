@@ -76,7 +76,15 @@ hand).
 
 The digest is generated per person from their synced store (like the store,
 don't commit it unless your team chooses to), stays within a size budget
-(`--max-chars`), and cites each fact's source and authority. A person reviews proposals:
+(`--max-chars`), and cites each fact's source and authority.
+`onto context --style index` writes a smaller map instead, of about 2 KB:
+- each key entity on one line with its id;
+- the rules, open known issues and unresolved conflicts;
+- pointers to `ontology_entity` and `ontology_context` for the detail.
+
+`--expand-for "<question>"` adds, in full, the entities the question names.
+
+A person reviews proposals:
 
 ```sh
 onto proposals list

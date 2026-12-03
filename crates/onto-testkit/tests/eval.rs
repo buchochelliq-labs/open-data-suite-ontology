@@ -8,7 +8,7 @@ use std::time::Duration;
 use onto_testkit::Event;
 use onto_testkit::agent::ModelConfig;
 use onto_testkit::eval::errors;
-use onto_testkit::eval::{Agent, Cast, Condition, Exploration, ODS_GUIDANCE, Outcome, SYSTEM_PROMPT, Task, report, run_task, system_prompt};
+use onto_testkit::eval::{Agent, Cast, Condition, Digest, Exploration, ODS_GUIDANCE, Outcome, SYSTEM_PROMPT, Task, report, run_task, system_prompt};
 use onto_testkit::fake_model::{error, say, serve, tool_call};
 use onto_testkit::fixture::{ods_available, repo_root};
 use serde_json::json;
@@ -150,12 +150,14 @@ async fn conversations_render_as_a_readable_chat() {
 
 #[test]
 fn conditions_are_named_by_tools_and_context() {
-    for name in ["ods_only", "ontology_only", "both", "both+digest", "ods_only+digest"] {
+    for name in ["ods_only", "ontology_only", "both", "both+digest", "ods_only+digest", "both+index", "ods_only+index+expand"] {
         assert_eq!(name.parse::<Condition>().unwrap().name(), name);
     }
     assert!("everything".parse::<Condition>().is_err());
     let with_digest: Condition = "ods_only+digest".parse().unwrap();
-    assert!(with_digest.digest && with_digest.tools == Condition::ODS_ONLY.tools);
+    assert!(with_digest.digest == Some(Digest::Full) && with_digest.tools == Condition::ODS_ONLY.tools);
+    assert_eq!("both+index+expand".parse::<Condition>().unwrap().digest, Some(Digest::IndexExpanded));
+    assert!("both+expand".parse::<Condition>().is_err(), "expansion needs the index");
     // A task limited to a tool set also runs with the digest added.
     let tasks = Task::load_dir(&repo_root().join("evals")).unwrap();
     let task = tasks.iter().find(|t| t.name == "customer-grain-proposal").unwrap();
@@ -529,4 +531,35 @@ fn results_from_before_token_counts_still_load() {
     let old = r#"[{"task": "orders-fact-grain", "condition": "both", "run": 1, "criteria": [{"id": "grain", "outcome": "pass", "detail": ""}]}]"#;
     let results: Vec<onto_testkit::eval::RunResult> = serde_json::from_str(old).unwrap();
     assert!(report(&results).contains("| both | 1 | 100% [100%, 100%]"));
+}
+
+/// #58: the report shows how much digest each condition carried and the
+/// score per 1,000 input tokens, so a small digest that scores as well shows
+/// as cheaper.
+#[test]
+fn the_report_shows_context_size_and_score_per_input_token() {
+    use onto_testkit::eval::{CriterionResult, RunResult};
+    let task = Task::load_dir(&repo_root().join("evals")).unwrap().into_iter().find(|t| t.name == "order-events-fan-out").unwrap();
+    let run = |condition: &str, chars: usize, input: u64, pass: bool| {
+        let mut r = RunResult::not_run(&task, condition.parse().unwrap(), 1, "");
+        r.skipped = None;
+        r.context_chars = chars;
+        r.tokens.agent.input = input;
+        r.criteria = vec![CriterionResult { id: "c".into(), outcome: if pass { Outcome::Pass } else { Outcome::Fail }, detail: String::new() }];
+        r
+    };
+    let text = report(&[run("both+digest", 9_000, 20_000, true), run("both+index", 1_800, 10_000, true)]);
+    assert!(text.contains("| both+digest | 9000 | 100% | 20000 | 0.050 |"), "{text}");
+    assert!(text.contains("| both+index | 1800 | 100% | 10000 | 0.100 |"), "{text}");
+}
+
+#[test]
+fn index_conditions_put_the_index_in_the_system_prompt() {
+    let index = "# Team context (index)\n- `concept:mrr`";
+    let prompt = system_prompt("both+index".parse().unwrap(), Some(index));
+    assert!(prompt.ends_with(index));
+    assert!(!system_prompt(Condition::BOTH, Some(index)).contains("concept:mrr"));
+    let options = Digest::IndexExpanded.options("Why does fct_mrr drop?");
+    assert_eq!(options.expand_for.as_deref(), Some("Why does fct_mrr drop?"));
+    assert!(Digest::Index.options("x").expand_for.is_none());
 }

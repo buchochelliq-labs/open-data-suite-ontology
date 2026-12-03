@@ -67,12 +67,22 @@ enum Command {
     /// Print a compact Markdown digest of the team's agreed context for agents,
     /// or write it to a file (for example a skill reference or AGENTS.md).
     Context {
-        /// Longest digest in characters (about four per token).
-        #[arg(long, default_value_t = 16_000)]
-        max_chars: usize,
+        /// Longest digest in characters (about four per token). Defaults to
+        /// 16000 for the full digest and 2000 for the index.
+        #[arg(long)]
+        max_chars: Option<usize>,
         /// List fixed known issues too (by default only open ones).
         #[arg(long)]
         fixed_issues: bool,
+        /// `full`: every team fact, by section. `index`: one line per key
+        /// entity, the rules, open issues and unresolved conflicts, with
+        /// pointers to the tools for detail.
+        #[arg(long, value_enum, default_value_t = ContextStyle::Full)]
+        style: ContextStyle,
+        /// With `--style index`: the question to be answered. The entities it
+        /// names are listed in full after the index.
+        #[arg(long, value_name = "QUESTION")]
+        expand_for: Option<String>,
         /// Write here instead of standard output.
         #[arg(long)]
         out: Option<std::path::PathBuf>,
@@ -94,6 +104,13 @@ enum Command {
     },
     /// Serve the MCP server over stdio.
     Mcp,
+}
+
+/// What `onto context` prints.
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum ContextStyle {
+    Full,
+    Index,
 }
 
 #[derive(Subcommand)]
@@ -278,8 +295,17 @@ async fn run(cli: Cli) -> Result<ExitCode> {
             let view = workspace.resolver(Some(as_of.unwrap_or_else(now_rfc3339))).resolve_entity(&id, &records, &workspace.schema(&store)?);
             print_json(&view)?;
         }
-        Command::Context { max_chars, fixed_issues, out } => {
-            let digest = onto_workspace::digest::render(&workspace, &store, &onto_workspace::digest::DigestOptions { max_chars, fixed_issues })?;
+        Command::Context { max_chars, fixed_issues, style, expand_for, out } => {
+            use onto_workspace::digest::{DigestOptions, DigestStyle, FULL_MAX_CHARS, INDEX_MAX_CHARS};
+            if expand_for.is_some() && style != ContextStyle::Index {
+                bail!("--expand-for works with --style index");
+            }
+            let (style, default_max) = match style {
+                ContextStyle::Full => (DigestStyle::Full, FULL_MAX_CHARS),
+                ContextStyle::Index => (DigestStyle::Index, INDEX_MAX_CHARS),
+            };
+            let options = DigestOptions { max_chars: max_chars.unwrap_or(default_max), fixed_issues, style, expand_for };
+            let digest = onto_workspace::digest::render(&workspace, &store, &options)?;
             match out {
                 Some(path) => {
                     std::fs::write(&path, &digest)?;
