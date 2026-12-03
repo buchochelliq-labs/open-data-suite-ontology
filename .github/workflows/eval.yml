@@ -42,7 +42,7 @@ on:
         description: Only tasks whose name contains this (empty = all). One task fits a small daily quota
         required: false
       conditions:
-        description: Conditions to compare, comma-separated; add +digest to give the context digest (e.g. both+digest)
+        description: Conditions to compare, comma-separated; add +digest, +index or +index+expand to give a context digest (e.g. both+index)
         default: ods_only,ontology_only,both,ods_only+digest
       judge:
         description: Score judged criteria with the model (costs extra requests)

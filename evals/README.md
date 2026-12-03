@@ -15,6 +15,17 @@ facts, always in front of the agent, without it having to think to ask.
 Comparing `both` with `both+digest` and `ods_only+digest` shows what tools add
 over a digest and the other way round.
 
+Two smaller digests can replace `+digest` (#58):
+- `+index` (`onto context --style index`): one line per key entity, the rules,
+  open known issues and unresolved conflicts, and pointers to the tools, in
+  about 2 KB;
+- `+index+expand`: the index, plus, in full, the entities the person's
+  opening message names.
+
+To compare them, run e.g. `both,both+digest,both+index,both+index+expand`. The
+report's **Context and cost** table gives each condition's digest size and its
+score per 1,000 input tokens.
+
 A run compares the recommended conditions unless told otherwise
 (`Condition::RECOMMENDED` in `eval.rs`; `onto-eval`'s and the workflow's
 default): `ods_only`, `ontology_only`, `both` and `ods_only+digest`. The last

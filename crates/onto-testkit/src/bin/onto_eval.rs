@@ -33,8 +33,9 @@ struct Args {
     #[arg(long, default_value_t = 3)]
     runs: usize,
     /// Conditions to compare: ods_only, ontology_only or both, each optionally
-    /// with +digest (the context digest in the system prompt). The default is
-    /// the recommended set.
+    /// with a context digest in the system prompt: +digest (full), +index (a
+    /// 2 KB index) or +index+expand (the index plus what the question names).
+    /// The default is the recommended set.
     #[arg(long, value_delimiter = ',', default_values_t = Condition::RECOMMENDED.map(|c| c.name()))]
     conditions: Vec<String>,
     /// Who plays the person: the tasks' scripted replies, or a model given

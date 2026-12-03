@@ -105,3 +105,46 @@ fn proposals_point_to_the_declared_vocabulary() {
     let proposal = prepare(&workspace, &store, request("at_risk_threshold"), None).unwrap();
     assert_eq!(proposal.suggested_predicates[0].id, "rule");
 }
+
+fn index(fixture: &str, expand_for: Option<&str>) -> String {
+    let fixture = Fixture::new(fixture).unwrap();
+    let workspace = fixture.workspace().unwrap();
+    let store = workspace.open_store().unwrap();
+    render(&workspace, &store, &DigestOptions { expand_for: expand_for.map(str::to_string), ..DigestOptions::index() }).unwrap()
+}
+
+/// #58: the index is a small map, one line per entity, with pointers to the
+/// tools, and keeps the unresolved conflicts and open known issues.
+#[test]
+fn the_index_is_small_and_points_to_the_tools() {
+    if !ods_available() {
+        return;
+    }
+    let text = index("saas", None);
+    println!("{text}");
+    assert!(text.len() <= onto_workspace::digest::INDEX_MAX_CHARS + 200, "{} characters", text.len());
+    assert!(text.contains("`ontology_entity(<id>)`"), "{text}");
+    assert!(text.contains("## Open known issues") && text.contains("issue:DATA-412"), "{text}");
+    assert!(text.contains("## Unresolved conflicts") && text.contains("`concept:arr` definition"), "{text}");
+    assert!(text.contains("`concept:mrr`"), "{text}");
+    // One line per entity: no per-fact lines.
+    assert!(!text.contains("\n  - "), "{text}");
+    let full = digest("saas", 16_000);
+    assert!(text.len() * 2 < full.len(), "index {} vs full {}", text.len(), full.len());
+}
+
+#[test]
+fn the_index_expands_what_the_question_names() {
+    if !ods_available() {
+        return;
+    }
+    let plain = index("saas", None);
+    let text = index("saas", Some("Why does fct_mrr count annual plans at a twelfth?"));
+    println!("{text}");
+    assert!(text.starts_with(&plain), "the index comes first, unchanged");
+    let details = &text[plain.len()..];
+    assert!(details.contains("## In full: what the question names"), "{details}");
+    assert!(details.contains("`model.acme.fct_mrr`") && details.contains("\n  - "), "the named model in full, with its facts: {details}");
+    assert!(!details.contains("`model.acme.mrr_legacy`"), "fct_mrr does not name mrr_legacy: {details}");
+    assert_eq!(index("saas", Some("Nothing relevant here.")), plain);
+}
