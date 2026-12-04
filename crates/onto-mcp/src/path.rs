@@ -1,4 +1,6 @@
-//! `ontology_path`: how two entities are connected (#14).
+//! How two entities are connected (#14): `ontology_context` adds the shortest
+//! path between the entities it is asked about (#64); the deprecated
+//! `ontology_path` tool returns up to three.
 //!
 //! A breadth-first search over relationships in both directions, up to a hop
 //! limit, returning the shortest paths. Every step is a relationship as a
@@ -59,6 +61,14 @@ pub struct PathResponse {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub not_found: Vec<String>,
     pub notice: String,
+    /// Shortest paths beyond the first, for callers that show only one:
+    /// `(count, counted_all)`.
+    #[serde(skip)]
+    pub others: (usize, bool),
+    /// The note's warnings without the path count: a truncated search,
+    /// disputed steps, dbt structure.
+    #[serde(skip)]
+    pub caveats: Vec<String>,
 }
 
 /// A relationship an entity asserts now, keyed by (predicate, object,
@@ -105,7 +115,15 @@ pub fn find(
             not_found.push(if close.is_empty() { id.clone() } else { format!("{id} (closest: {})", close.join(", ")) });
         }
     }
-    let response = |found, paths, note: Option<String>, not_found| PathResponse { found, paths, note, not_found, notice: notice.to_string() };
+    let response = |found, paths, note: Option<String>, not_found| PathResponse {
+        found,
+        paths,
+        note,
+        not_found,
+        notice: notice.to_string(),
+        others: (0, true),
+        caveats: Vec::new(),
+    };
     if !not_found.is_empty() {
         return Ok(response(false, Vec::new(), None, not_found));
     }
@@ -234,19 +252,28 @@ pub fn find(
                 .collect(),
         })
         .collect();
-    let mut notes = Vec::new();
+    let mut caveats = Vec::new();
     if truncated {
-        notes.push(format!("the search stopped at its limit of {MAX_EXPANDED} entities, so other paths of this length may exist"));
-    }
-    if total > paths.len() {
-        let more = total - paths.len();
-        notes.push(if counted_all { format!("{more} more paths of the same length") } else { format!("at least {more} more paths of the same length") });
+        caveats.push(format!("the search stopped at its limit of {MAX_EXPANDED} entities, so other paths of this length may exist"));
     }
     if disputed_any {
-        notes.push("a DISPUTED step depends on a relationship the sources disagree on: show both and ask, do not treat the path as settled".to_string());
+        caveats.push("a DISPUTED step depends on a relationship the sources disagree on: show both and ask, do not treat the path as settled".to_string());
     }
     if uses_ods {
-        notes.push("steps marked dbt structure come from OpenDataSuite (columns and keys); they are not lineage, ask ods_lineage for that".to_string());
+        caveats.push("steps marked dbt structure come from OpenDataSuite (columns and keys); they are not lineage, ask ods_lineage for that".to_string());
     }
-    Ok(response(true, paths, (!notes.is_empty()).then(|| notes.join("; ")), Vec::new()))
+    let mut notes = Vec::new();
+    if total > paths.len() {
+        notes.push(more_paths(total - paths.len(), counted_all));
+    }
+    notes.extend(caveats.iter().cloned());
+    let mut result = response(true, paths, (!notes.is_empty()).then(|| notes.join("; ")), Vec::new());
+    result.others = (total.saturating_sub(1), counted_all);
+    result.caveats = caveats;
+    Ok(result)
+}
+
+/// `2 more paths of the same length`, or `at least 50 more …` when counting stopped.
+pub fn more_paths(count: usize, counted_all: bool) -> String {
+    if counted_all { format!("{count} more paths of the same length") } else { format!("at least {count} more paths of the same length") }
 }

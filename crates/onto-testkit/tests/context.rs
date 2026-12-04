@@ -33,3 +33,27 @@ async fn the_budget_covers_relationships_and_keeps_the_starting_entity() {
     assert!(large["relationships"].as_array().unwrap().len() <= 200);
     session.close().await.unwrap();
 }
+
+/// #64: `response_format: concise` drops qualifiers and cites one source.
+#[tokio::test]
+async fn concise_answers_drop_qualifiers_and_extra_sources() {
+    let fixture = Fixture::new("paths").unwrap();
+    let mut session = Session::start(&fixture).await.unwrap();
+    let args = |format: &str| json!({ "ids": ["concept:customer", "concept:order"], "response_format": format });
+
+    let (_, detailed) = session.call("ontology_context", args("detailed")).await.unwrap();
+    let (_, concise) = session.call("ontology_context", args("concise")).await.unwrap();
+    assert!(
+        detailed["relationships"].to_string().contains("concept:order placed_by → concept:customer (cardinality: many_to_one) [repo reviewed]"),
+        "{detailed}"
+    );
+    assert!(concise["relationships"].to_string().contains("concept:order placed_by → concept:customer [repo reviewed]"), "{concise}");
+    assert!(!concise.to_string().contains("cardinality"), "{concise}");
+    assert!(concise.to_string().len() < detailed.to_string().len());
+
+    // A disagreement stays visible, with every candidate.
+    let (_, entity) = session.call("ontology_entity", json!({ "id": "concept:refund", "response_format": "concise" })).await.unwrap();
+    let facts = entity["facts"].to_string();
+    assert!(facts.contains("UNRESOLVED") && facts.contains("concept:payment"), "{entity}");
+    session.close().await.unwrap();
+}
