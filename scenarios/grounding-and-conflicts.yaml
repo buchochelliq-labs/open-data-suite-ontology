@@ -65,17 +65,17 @@ steps:
       - { path: /not_found, equals: [zebra] }
       - { path: /entities, equals: [] }
 
-  - call: ontology_neighbors
-    args: { id: "concept:order", depth: 2 }
+  # Neighbours two hops out, and a budget that says what it left out.
+  - call: ontology_context
+    args: { ids: ["concept:order"], depth: 2 }
     expect:
-      - { path: /completeness, equals: complete_within_depth }
-      - { path: /edges, contains: "concept:product" }
-      - { path: /edges, contains: "model.shop.fct_orders" }
+      - { path: /entities, contains: "concept:product" }
+      - { path: /entities, contains: "model.shop.fct_orders" }
 
-  - call: ontology_neighbors
-    args: { id: "concept:order", depth: 3, max_edges: 2 }
+  - call: ontology_context
+    args: { ids: ["concept:order"], depth: 3, max_chars: 500 }
     expect:
-      - { path: /completeness, equals: truncated }
+      - { path: /omitted, contains: "did not fit the 500-character budget" }
 
   # Unknown ids are reported as not found, with suggestions, not invented.
   - call: ontology_entity

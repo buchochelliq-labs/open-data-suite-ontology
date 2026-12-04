@@ -52,10 +52,10 @@ async fn ods_structure_and_repository_meaning_meet() {
     assert!(definition["conflict"]["candidates"].to_string().contains("One row per customer with order statistics."));
 
     // From a business concept to the physical structure ODS found.
-    let (_, around) = session.call("ontology_neighbors", json!({ "id": "concept:order", "depth": 2 })).await.unwrap();
-    let edges = around["edges"].to_string();
-    assert!(edges.contains("model.jaffle_ods.order_events"), "both assets representing the concept");
-    assert!(edges.contains("\"predicate\":\"references\""), "ODS key relationships one hop further");
+    let (_, around) = session.call("ontology_context", json!({ "ids": ["concept:order"], "depth": 2, "include": "all", "max_chars": 20000 })).await.unwrap();
+    let edges = around["relationships"].to_string();
+    assert!(edges.contains("model.jaffle_ods.order_events"), "both assets representing the concept: {around}");
+    assert!(edges.contains(" references → "), "ODS key relationships one hop further: {around}");
 
     // Columns share ODS's ids.
     let (_, column) = session.call("ontology_entity", json!({ "id": "model.jaffle_ods.orders#customer_id", "detail": "full" })).await.unwrap();

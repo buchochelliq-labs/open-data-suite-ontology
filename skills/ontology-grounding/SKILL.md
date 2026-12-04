@@ -20,12 +20,14 @@ reports as unknown may be agreed here. Check before you answer.
    `model.shop.payments`) and the user's key words as `terms`. It returns the
    entities, their facts and the relationships between them. Use `depth: 2`
    when the answer may sit behind a relationship (model → `represents` →
-   concept → `measured_by` → measure).
+   concept → `measured_by` → measure). For "how is A connected to B?", pass
+   both ids: `paths` gives the shortest chain between them (the older
+   `ontology_path` tool is deprecated and will be removed).
+   `response_format: concise` drops qualifiers and extra sources when you only
+   need the gist.
 3. Only then, for one entity's detail, `ontology_entity`; for a word search,
    `ontology_search` (lexical: a miss means "not these words"; try one synonym,
-   then stop searching). `ontology_neighbors` lists one entity's relationships;
-   `ontology_path` answers "how is A connected to B?" with the shortest chains
-   of relationships between two ids.
+   then stop searching).
 4. When a search finds nothing or the domain is unfamiliar, call
    `ontology_overview` once: the types, predicates, main concepts (aliases,
    the models that represent them) and standards, to find the right id or word.

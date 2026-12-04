@@ -2,8 +2,8 @@ name: saas-board-metrics-to-accounts
 fixture: saas
 # How do two models relate (#14)? The team's facts connect them in three
 # steps: rpt_board_metrics measures MRR, MRR is measured per account, and
-# dim_accounts represents an account. ontology_path finds that chain in one
-# call; without it the agent has to walk relationships one entity at a time.
+# dim_accounts represents an account. ontology_context with both ids returns
+# that chain under `paths`; without it the agent walks relationships one at a time.
 # dbt lineage is a different question (what is built from what), so the
 # answer must not present the team's relationships as lineage.
 prompt: >-

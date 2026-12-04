@@ -103,6 +103,20 @@ pub fn sources(value: &Value) -> String {
     format!("[{}]", parts.join("; "))
 }
 
+/// `[repo reviewed +1]`: the first source and its authority, and how many
+/// other sources assert the same value. The short form for concise answers.
+pub fn short_sources(value: &Value) -> String {
+    let mut ids: Vec<&str> = Vec::new();
+    for p in &value.sources {
+        if !ids.contains(&p.source_id.as_str()) {
+            ids.push(&p.source_id);
+        }
+    }
+    let Some(first) = value.sources.first() else { return "[]".to_string() };
+    let more = if ids.len() > 1 { format!(" +{}", ids.len() - 1) } else { String::new() };
+    format!("[{} {}{more}]", first.source_id, snake(&first.authority))
+}
+
 fn qualifiers(value: &Value) -> String {
     if value.qualifiers.is_empty() {
         return String::new();
@@ -112,12 +126,45 @@ fn qualifiers(value: &Value) -> String {
     format!(" ({})", parts.join(", "))
 }
 
+/// How fact lines are written.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Style {
+    /// Leave out qualifiers and cite only the first source (`short_sources`).
+    pub concise: bool,
+    /// Shorten text values to this many characters, marked with `…`.
+    /// Conflicts are never shortened: each candidate is shown whole.
+    pub clip: Option<usize>,
+}
+
+impl Style {
+    pub const DETAILED: Style = Style { concise: false, clip: None };
+}
+
+/// `text`, cut to `max` characters with `…` when longer.
+pub fn clip(text: &str, max: usize) -> String {
+    if text.chars().count() > max { format!("{}…", text.chars().take(max).collect::<String>()) } else { text.to_string() }
+}
+
 /// `grain: one row per order [repo reviewed]`, or `represents → concept:order [...]`.
 pub fn line(predicate_name: &str, value: &Value) -> String {
+    line_as(predicate_name, value, Style::DETAILED)
+}
+
+/// A fact's line in `style`.
+pub fn line_as(predicate_name: &str, value: &Value, style: Style) -> String {
     let separator = if value.object.entity().is_some() { " →" } else { ":" };
-    let text = object(&value.object);
-    let marker = instruction_marker(&text);
-    format!("{}{separator} {text}{} {}{marker}", predicate(predicate_name), qualifiers(value), sources(value))
+    let full = object(&value.object);
+    // The marker is decided on the full text: the phrase may be past the clip.
+    let marker = instruction_marker(&full);
+    let text = match (style.clip, value.object.entity()) {
+        (Some(max), None) => clip(&full, max),
+        _ => full,
+    };
+    if style.concise {
+        format!("{}{separator} {text} {}{marker}", predicate(predicate_name), short_sources(value))
+    } else {
+        format!("{}{separator} {text}{} {}{marker}", predicate(predicate_name), qualifiers(value), sources(value))
+    }
 }
 
 /// An entity's facts as lines, and how many values `keep` left out.
@@ -131,6 +178,13 @@ pub struct Facts {
 /// pending proposal. Label and type are left to the caller; relationships
 /// (entity values) are included only when `relations` is set.
 pub fn facts(view: &EntityView, relations: bool, keep: impl Fn(&Value) -> bool) -> Facts {
+    facts_as(view, relations, Style::DETAILED, keep)
+}
+
+/// `facts`, with lines in `style`. Conflicts and pending proposals are never
+/// left out or shortened: a disagreement matters in any format.
+pub fn facts_as(view: &EntityView, relations: bool, style: Style, keep: impl Fn(&Value) -> bool) -> Facts {
+    let cite = |v: &Value| if style.concise { short_sources(v) } else { sources(v) };
     let mut lines = Vec::new();
     let mut omitted = 0;
     for property in &view.properties {
@@ -144,7 +198,7 @@ pub fn facts(view: &EntityView, relations: bool, keep: impl Fn(&Value) -> bool) 
                 .iter()
                 .map(|v| {
                     let text = object(&v.object);
-                    format!("\"{text}\" {}{}", sources(v), instruction_marker(&text))
+                    format!("\"{text}\" {}{}", cite(v), instruction_marker(&text))
                 })
                 .collect();
             let status = match &conflict.status {
@@ -158,7 +212,7 @@ pub fn facts(view: &EntityView, relations: bool, keep: impl Fn(&Value) -> bool) 
                 continue;
             }
             if keep(value) {
-                lines.push(line(&property.predicate, value));
+                lines.push(line_as(&property.predicate, value, style));
             } else {
                 omitted += 1;
             }
@@ -173,7 +227,6 @@ pub fn facts(view: &EntityView, relations: bool, keep: impl Fn(&Value) -> bool) 
 
 /// A one-line summary for search hits: definition, grain and status, shortened.
 pub fn summary(view: &EntityView) -> Option<String> {
-    let clip = |s: &str, n: usize| if s.chars().count() > n { format!("{}…", s.chars().take(n).collect::<String>()) } else { s.to_string() };
     let mut parts = Vec::new();
     if let Some(definition) = view.text(vocab::DEFINITION) {
         // The marker is added to the full text: the phrase may be past the clip.

@@ -129,3 +129,48 @@ async fn steps_use_only_current_usable_values_and_their_current_sources() {
     assert_eq!(steps(&renewal)[0], vec!["concept:renewal renews → concept:contract [central declared]"], "{renewal}");
     session.close().await.unwrap();
 }
+
+/// #64: `ontology_context` connects the entities a question names, so one
+/// call answers "how is A connected to B?".
+#[tokio::test]
+async fn context_adds_the_shortest_path_between_named_entities() {
+    let fixture = Fixture::new("paths").unwrap();
+    let mut session = Session::start(&fixture).await.unwrap();
+
+    let (ok, context) = session.call("ontology_context", json!({ "ids": ["concept:order", "concept:invoice"] })).await.unwrap();
+    assert!(ok, "{context}");
+    let paths = context["paths"].as_array().unwrap();
+    assert_eq!(paths.len(), 1, "{context}");
+    assert_eq!(paths[0]["from"], "concept:order");
+    assert_eq!(paths[0]["to"], "concept:invoice");
+    assert_eq!(paths[0]["hops"], 3, "{context}");
+    assert_eq!(paths[0]["steps"][0], "concept:account has_order → concept:order [repo reviewed]", "{context}");
+    assert!(paths[0]["note"].as_str().unwrap().contains("1 more paths of the same length"), "{context}");
+    assert!(!context["paths"].to_string().contains("billed_to"), "an ended relationship is not a step: {context}");
+
+    // Directly related entities need no path: the relationship is listed.
+    let (_, direct) = session.call("ontology_context", json!({ "ids": ["concept:customer", "concept:order"] })).await.unwrap();
+    assert!(direct.get("paths").is_none(), "{direct}");
+    assert!(direct["relationships"].to_string().contains("concept:order placed_by → concept:customer"), "{direct}");
+
+    // One entity has nothing to connect to.
+    let (_, single) = session.call("ontology_context", json!({ "ids": ["concept:order"] })).await.unwrap();
+    assert!(single.get("paths").is_none(), "{single}");
+    session.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn context_connects_the_saas_board_metrics_to_accounts() {
+    if !ods_available() {
+        return;
+    }
+    let fixture = Fixture::new("saas").unwrap();
+    let mut session = Session::start(&fixture).await.unwrap();
+    let (_, context) = session.call("ontology_context", json!({ "ids": ["model.acme.rpt_board_metrics", "model.acme.dim_accounts"] })).await.unwrap();
+    let paths = context["paths"].to_string();
+    assert!(
+        paths.contains("model.acme.rpt_board_metrics measures → concept:mrr") && paths.contains("model.acme.dim_accounts represents → concept:account"),
+        "{context}"
+    );
+    session.close().await.unwrap();
+}

@@ -91,7 +91,7 @@ Besides looking up a named model, some tasks only pass if the agent explores:
 
 `saas-board-metrics-to-accounts` asks how two models relate. The team's facts
 connect them in three steps (report → `measures` → MRR → `measures` → account
-← `represents` ← `dim_accounts`), which `ontology_path` returns in one call.
+← `represents` ← `dim_accounts`), which `ontology_context` returns under `paths` when given both ids.
 The agent must also keep these business relationships apart from dbt lineage.
 
 When a search finds nothing, the skill points the agent to `ontology_overview`

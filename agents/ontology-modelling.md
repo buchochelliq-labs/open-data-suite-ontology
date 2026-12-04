@@ -12,9 +12,9 @@ impact. Ids are shared between them.
 Follow the `steno` skill: brief working notes, a complete and coherent answer.
 
 Start with `ontology_context` for the models and words in the question (the
-team context digest, when present, replaces `ontology_status`). Use
-`ontology_entity`, `ontology_search`, `ontology_neighbors` and `ontology_path` only for what it
-leaves open, and `ontology_overview` when a search finds nothing or the domain
+team context digest, when present, replaces `ontology_status`); with two or more
+ids it also shows how they connect. Use `ontology_entity` and `ontology_search`
+only for what it leaves open, and `ontology_overview` when a search finds nothing or the domain
 is unfamiliar. Cite the source and authority of material facts. Ask targeted questions about missing facts,
 unresolved conflicts and grain mismatches before committing to a design.
 Distinguish the logical design from any single physical asset.
